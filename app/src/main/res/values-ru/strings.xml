@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ConsoDroid</string>
+    <string name="app_subtitle">v1.0.0 • Консольный лаунчер</string>
+    <string name="btn_settings">⚙ Настройки</string>
+    <string name="btn_back_consoles">← Консоли</string>
+    <string name="btn_done">← Готово</string>
+    <string name="settings_title">Настройки ConsoDroid</string>
+    <string name="no_gamepad">🎮 Нет геймпада</string>
+    <string name="scanning_emus">Поиск установленных консольных эмуляторов...</string>
+    <string name="no_emus_found">Установленные эмуляторы не найдены. Установите Eden, Cemu, Dolphin, RPCS3, Vita3K или PPSSPP.</string>
+    <string name="btn_import_gpu">Импорт GPU драйвера (Turnip / Adreno .zip)</string>
+    <string name="gpu_default">Активный GPU драйвер: Системный (по умолчанию)</string>
+    <string name="btn_grant_overlay">Разрешить возврат поверх окон (Anti-Crash)</string>
+    <string name="btn_grant_storage">Разрешить сканирование памяти (Все файлы)</string>
+</resources>
