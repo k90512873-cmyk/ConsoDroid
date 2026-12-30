@@ -533,7 +533,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
                     val clean = extractCleanGameTitle(child, platform.id)
                     out.add(ScannedGame(clean, child, tid, pkg, platform.accentHex))
                 }
-
+            }
+        }
+    }
     private fun extractCleanGameTitle(file: File, platformId: String): String {
         try {
             if (platformId in listOf("wii", "psp") && file.extension.lowercase() in listOf("iso", "wbfs")) {
