@@ -494,9 +494,24 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         updateCrashGuardButtonText(); detectConnectedGamepads(); scanInstalledConsoles()
     }
 
-    private fun isPackageInstalled(pkg: String): Boolean = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-        else @Suppress("DEPRECATION") packageManager.getPackageInfo(pkg, 0)
-        true
-    } catch (_: Exception) { false }
+    private fun findInstalledEmulatorsForPlatform(keywords: List<String>): List<Pair<String, String>> {
+    val result = mutableListOf<Pair<String, String>>()
+    val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getInstalledApplications(0)
+    }
+
+    for (app in apps) {
+        if (app.packageName == packageName) continue
+        val pkgLower = app.packageName.lowercase()
+        val label = packageManager.getApplicationLabel(app).toString()
+        val labelLower = label.lowercase()
+
+        if (keywords.any { kw -> pkgLower.contains(kw) || labelLower.contains(kw) }) {
+            result.add(Pair(label, app.packageName))
+        }
+    }
+    return result
 }
