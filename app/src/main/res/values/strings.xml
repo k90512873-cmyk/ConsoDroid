@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ConsoDroid</string>
+    <string name="app_subtitle">v1.0.0 • Multi-Console Frontend</string>
+    <string name="btn_settings">⚙ Settings</string>
+    <string name="btn_back_consoles">← Consoles</string>
+    <string name="btn_done">← Done</string>
+    <string name="settings_title">ConsoDroid Settings</string>
+    <string name="no_gamepad">🎮 No Gamepad</string>
+    <string name="scanning_emus">Scanning installed console emulators...</string>
+    <string name="no_emus_found">No supported emulators found. Install Eden, Cemu, Dolphin, RPCS3, Vita3K, or PPSSPP.</string>
+    <string name="btn_import_gpu">Import GPU Driver (Turnip / Adreno .zip)</string>
+    <string name="gpu_default">Active GPU Driver: System Default</string>
+    <string name="btn_grant_overlay">Allow Display Over Other Apps (Anti-Crash)</string>
+    <string name="btn_grant_storage">Allow All Files Access (Full Scan)</string>
+</resources>
