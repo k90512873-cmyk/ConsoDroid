@@ -21,6 +21,19 @@ data class UniversalGameMeta(
 
 object UniversalGameExtractor {
 
+        fun isValidVitaArchive(file: File): Boolean {
+            if (!file.isFile) return false
+            val ext = file.extension.lowercase()
+            if (ext !in listOf("vpk", "zip")) return false
+            return try {
+                java.util.zip.ZipFile(file).use { zip ->
+                    zip.getEntry("sce_sys/param.sfo") != null || zip.getEntry("eboot.bin") != null
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
     fun extractForPlatform(
         target: File,
         platformId: String,
