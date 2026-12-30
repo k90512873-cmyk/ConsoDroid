@@ -53,7 +53,7 @@ data class ScannedGame(
     val targetPackage: String,
     val accentHex: String,
     val embeddedIcon: Bitmap? = null,
-    val addonSummary: String = ""
+    val addonSummary: String = "",
     val liveAreaBg: Bitmap? = null,
     val hasValidLicense: Boolean = true
 )
