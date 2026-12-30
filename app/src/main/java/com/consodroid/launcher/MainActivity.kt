@@ -437,6 +437,34 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             val foundGames = mutableListOf<ScannedGame>()
             var foundKeys: File? = null
             scanDir(Environment.getExternalStorageDirectory(), platform, primaryPackage, foundGames) { foundKeys = it }
+            // Прямая проверка установленных игр внутри папки Vita3K (ux0/app/<TITLE_ID>)
+            if (platform.id == "psvita") {
+                val root = Environment.getExternalStorageDirectory()
+                val vitaAppDirs = listOf(
+                    File(root, "Android/data/$primaryPackage/files/vita/ux0/app"),
+                    File(root, "Android/data/org.vita3k.emulator/files/vita/ux0/app"),
+                    File(root, "vita/ux0/app")
+                )
+                for (appDir in vitaAppDirs) {
+                    if (appDir.exists() && appDir.isDirectory) {
+                        appDir.listFiles()?.forEach { gameDir ->
+                            if (gameDir.isDirectory && File(gameDir, "sce_sys/param.sfo").exists()) {
+                                if (foundGames.none { it.titleId.equals(gameDir.name, ignoreCase = true) }) {
+                                    foundGames.add(
+                                        ScannedGame(
+                                            cleanTitle = gameDir.name,
+                                            file = gameDir,
+                                            titleId = gameDir.name.uppercase(),
+                                            targetPackage = primaryPackage,
+                                            accentHex = platform.accentHex
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (platform.id == "switch" && foundKeys != null) {
                 val coverCache = File(cacheDir, "nsp_meta").apply { mkdirs() }
@@ -1048,10 +1076,14 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             getSharedPreferences("consodroid_prefs", Context.MODE_PRIVATE).edit().putString("gpu_driver_$cid", dst.absolutePath).apply()
             buildPerConsoleSettingsList()
             Toast.makeText(this, if (isRussian) "GPU драйвер привязан ✓" else "GPU Driver Linked ✓", Toast.LENGTH_SHORT).show()
-        } else if (requestCode == 2005) {
-            val dst = File(filesDir, "custom_theme.xmb")
-            contentResolver.openInputStream(data.data!!)?.use { inp -> FileOutputStream(dst).use { inp.copyTo(it) } }
-            Toast.makeText(this, if (isRussian) "Файл .xmb импортирован ✓" else ".xmb theme imported ✓", Toast.LENGTH_SHORT).show()
+        } else if (requestCode == 2002) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    data.data!!,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            Toast.makeText(this, if (isRussian) "Доступ к папке эмулятора сохранён ✓" else "Emulator folder access saved ✓", Toast.LENGTH_SHORT).show()
         }
     }
 
