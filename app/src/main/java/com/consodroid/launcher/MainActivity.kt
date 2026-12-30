@@ -498,8 +498,13 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             runOnUiThread {
                 tvLibraryStatus.text = (if (isRussian) "Найдено игр: " else "Games found: ") + foundGames.size +
                         if (platform.needsKeysForCover) (if (foundKeys != null) " • prod.keys ✓" else " • prod.keys ✗") else ""
-                if (foundGames.isEmpty()) showMissingPrompt(platform, primaryPackage)
-                else foundGames.forEach { addGameItemCard(it, platform.id, foundKeys != null || !platform.needsKeysForCover) }
+                if (foundGames.isEmpty()) {
+                    showMissingPrompt(platform, primaryPackage)
+                } else if (platform.id == "psvita") {
+                    renderVitaSplitLiveArea(foundGames, platform.id, foundKeys != null)
+                } else {
+                    foundGames.forEach { addGameItemCard(it, platform.id, foundKeys != null || !platform.needsKeysForCover) }
+                }
             }
         }
     }
@@ -521,13 +526,13 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             } else if (child.isFile) {
                 if (platform.needsKeysForCover && child.name.equals("prod.keys", true)) onKey(child)
                 if (child.extension.lowercase() in platform.extensions && child.length() > 524288L) {
+                    if (platform.id == "psvita" && !UniversalGameExtractor.isValidVitaArchive(child)) {
+                        return@forEach
+                    }
                     val tid = extractTitleId(child)
                     val clean = extractCleanGameTitle(child, platform.id)
                     out.add(ScannedGame(clean, child, tid, pkg, platform.accentHex))
                 }
-            }
-        }
-    }
 
     private fun extractCleanGameTitle(file: File, platformId: String): String {
         try {
@@ -706,6 +711,146 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         card.setOnClickListener { launchGameWithHypnosis(game, platformId, false) }
         card.setOnLongClickListener { launchGameWithHypnosis(game, platformId, true); true }
         gridGamesList.addView(card)
+    }
+
+    private fun renderVitaSplitLiveArea(games: List<ScannedGame>, platformId: String, hasKeys: Boolean) {
+        gridGamesList.removeAllViews()
+        gridGamesList.columnCount = 1
+
+        val splitRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = GridLayout.LayoutParams().apply {
+                width = GridLayout.LayoutParams.MATCH_PARENT
+                height = 1100
+            }
+        }
+
+        val leftScroll = android.widget.ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.35f)
+        }
+        val bubblesColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(8, 12, 8, 24)
+        }
+        leftScroll.addView(bubblesColumn)
+
+        val rightLiveArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(28, 28, 28, 28)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.65f).apply {
+                marginStart = 14
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#B30B1736"))
+                cornerRadius = 32f
+                setStroke(3, Color.parseColor("#3B82F6"))
+            }
+        }
+
+        fun updateRightPanel(selected: ScannedGame) {
+            rightLiveArea.removeAllViews()
+
+            if (selected.liveAreaBg != null) {
+                val ivBg = ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 260).apply {
+                        bottomMargin = 18
+                    }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(selected.liveAreaBg)
+                }
+                rightLiveArea.addView(ivBg)
+            }
+
+            val ivMainIcon = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(160, 160).apply { bottomMargin = 16 }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#1D4ED8"))
+                    setStroke(4, Color.parseColor("#93C5FD"))
+                }
+                loadBestCover(selected, this, hasKeys)
+            }
+            rightLiveArea.addView(ivMainIcon)
+
+            rightLiveArea.addView(TextView(this).apply {
+                text = selected.cleanTitle
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+            })
+
+            val info = buildString {
+                append("ID: ${selected.titleId}")
+                if (selected.addonSummary.isNotEmpty()) append("\n${selected.addonSummary}")
+                if (!selected.hasValidLicense) append(if (isRussian) "\n⚠ Нет лицензии work.bin!" else "\n⚠ Missing work.bin!")
+            }
+            rightLiveArea.addView(TextView(this).apply {
+                text = info
+                setTextColor(if (selected.hasValidLicense) Color.parseColor("#93C5FD") else Color.parseColor("#F87171"))
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, 10, 0, 28)
+            })
+
+            val btnStart = Button(this).apply {
+                text = if (isRussian) "▶ Запуск" else "▶ Start"
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2563EB"))
+                    cornerRadius = 50f
+                }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 115)
+                setOnClickListener { launchGameWithHypnosis(selected, platformId, false) }
+            }
+            rightLiveArea.addView(btnStart)
+        }
+
+        for (game in games) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isFocusable = true
+                isClickable = true
+                setPadding(6, 12, 6, 16)
+            }
+            val ivCircle = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(132, 132)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#1E3A8A"))
+                    setStroke(4, Color.parseColor("#60A5FA"))
+                }
+                loadBestCover(game, this, hasKeys)
+            }
+            val tvLabel = TextView(this).apply {
+                text = game.cleanTitle
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                maxLines = 2
+                gravity = Gravity.CENTER
+                setPadding(0, 6, 0, 0)
+            }
+            item.addView(ivCircle)
+            item.addView(tvLabel)
+            item.setOnClickListener { updateRightPanel(game) }
+            item.setOnLongClickListener { launchGameWithHypnosis(game, platformId, true); true }
+            bubblesColumn.addView(item)
+        }
+
+        if (games.isNotEmpty()) updateRightPanel(games.first())
+
+        splitRoot.addView(leftScroll)
+        splitRoot.addView(rightLiveArea)
+        gridGamesList.addView(splitRoot)
     }
 
     private fun showLiveAreaOrWiiChannel(game: ScannedGame, platformId: String, isWii: Boolean) {
