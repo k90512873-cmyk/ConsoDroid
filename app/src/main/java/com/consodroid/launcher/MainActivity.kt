@@ -54,6 +54,8 @@ data class ScannedGame(
     val accentHex: String,
     val embeddedIcon: Bitmap? = null,
     val addonSummary: String = ""
+    val liveAreaBg: Bitmap? = null,
+    val hasValidLicense: Boolean = true
 )
 
 class MainActivity : Activity(), InputManager.InputDeviceListener {
@@ -475,6 +477,22 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
                     )
                 }
                 foundGames.addAll(nonNspGames)
+            } else {
+                val uniCache = File(cacheDir, "uni_meta").apply { mkdirs() }
+                for (i in foundGames.indices) {
+                    val g = foundGames[i]
+                    val meta = UniversalGameExtractor.extractForPlatform(g.file, platform.id, uniCache)
+                    if (meta != null) {
+                        foundGames[i] = g.copy(
+                            cleanTitle = meta.title ?: g.cleanTitle,
+                            titleId = meta.titleId ?: g.titleId,
+                            embeddedIcon = meta.icon,
+                            liveAreaBg = meta.liveAreaBg,
+                            hasValidLicense = meta.hasValidLicense,
+                            addonSummary = meta.statusNote
+                        )
+                    }
+                }
             }
 
             runOnUiThread {
@@ -486,9 +504,17 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         }
     }
 
-    private fun scanDir(dir: File, platform: ConsolePlatform, pkg: String, out: MutableList<ScannedGame>, onKey: (File) -> Unit) {
+        private fun scanDir(dir: File, platform: ConsolePlatform, pkg: String, out: MutableList<ScannedGame>, onKey: (File) -> Unit) {
         dir.listFiles()?.forEach { child ->
             if (child.isDirectory) {
+                if (platform.id == "psvita" && File(child, "sce_sys/param.sfo").exists()) {
+                    out.add(ScannedGame(child.name, child, child.name.uppercase(), pkg, platform.accentHex))
+                    return@forEach
+                }
+                if (platform.id == "ps3" && File(child, "PS3_GAME/PARAM.SFO").exists()) {
+                    out.add(ScannedGame(child.name, child, child.name.uppercase(), pkg, platform.accentHex))
+                    return@forEach
+                }
                 if (child.name == "Android") {
                     File(child, "media").takeIf { it.exists() }?.let { scanDir(it, platform, pkg, out, onKey) }
                 } else scanDir(child, platform, pkg, out, onKey)
@@ -556,6 +582,101 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     }
 
     private fun addGameItemCard(game: ScannedGame, platformId: String, hasKeys: Boolean) {
+        // 1. Стиль PS VITA: круглые глянцевые пузыри (Bubbles)
+        if (platformId == "psvita") {
+            val bubbleBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isFocusable = true
+                isClickable = true
+                setPadding(16, 18, 16, 18)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = GridLayout.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(8, 8, 8, 12)
+                }
+            }
+
+            val ivBubble = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(156, 156)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#1D4ED8"))
+                    setStroke(4, Color.parseColor("#60A5FA"))
+                }
+            }
+            loadBestCover(game, ivBubble, hasKeys)
+
+            val tvBubbleTitle = TextView(this).apply {
+                text = game.cleanTitle
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                maxLines = 2
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, 10, 0, 0)
+            }
+
+            bubbleBox.addView(ivBubble)
+            bubbleBox.addView(tvBubbleTitle)
+            bubbleBox.setOnClickListener { showLiveAreaOrWiiChannel(game, platformId, isWii = false) }
+            bubbleBox.setOnLongClickListener { launchGameWithHypnosis(game, platformId, true); true }
+            gridGamesList.addView(bubbleBox)
+            return
+        }
+
+        // 2. Стиль NINTENDO WII: широкие плитки каналов (Wii Channels)
+        if (platformId == "wii") {
+            val channelCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isFocusable = true
+                isClickable = true
+                setPadding(20, 24, 20, 20)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#E2E8F0"))
+                    cornerRadius = 32f
+                    setStroke(5, Color.parseColor("#38BDF8"))
+                }
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = GridLayout.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(10, 10, 10, 14)
+                }
+            }
+
+            val ivBanner = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(120, 120)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#CBD5E1"))
+                    cornerRadius = 20f
+                }
+            }
+            loadBestCover(game, ivBanner, hasKeys)
+
+            val tvChannelName = TextView(this).apply {
+                text = game.cleanTitle
+                setTextColor(Color.parseColor("#0F172A"))
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, 12, 0, 0)
+            }
+
+            channelCard.addView(ivBanner)
+            channelCard.addView(tvChannelName)
+            channelCard.setOnClickListener { showLiveAreaOrWiiChannel(game, platformId, isWii = true) }
+            channelCard.setOnLongClickListener { launchGameWithHypnosis(game, platformId, true); true }
+            gridGamesList.addView(channelCard)
+            return
+        }
+
+        // 3. Стандартная карточка для Switch, PS3, Wii U, 3DS, PSP, Xbox 360
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             isFocusable = true; isClickable = true; setPadding(24, 22, 24, 22)
@@ -587,6 +708,120 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         gridGamesList.addView(card)
     }
 
+    private fun showLiveAreaOrWiiChannel(game: ScannedGame, platformId: String, isWii: Boolean) {
+        val dialogView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(36, 40, 36, 36)
+            background = GradientDrawable().apply {
+                if (isWii) {
+                    setColor(Color.parseColor("#F1F5F9"))
+                    cornerRadius = 36f
+                    setStroke(6, Color.parseColor("#38BDF8"))
+                } else {
+                    setColor(Color.parseColor("#0C1938"))
+                    cornerRadius = 36f
+                    setStroke(4, Color.parseColor("#3B82F6"))
+                }
+            }
+        }
+
+        // Если для PS Vita извлечён фоновый арт LiveArea (bg.png) — ставим его шапкой карточки
+        if (!isWii && game.liveAreaBg != null) {
+            val ivBg = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 240).apply {
+                    bottomMargin = 20
+                }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(game.liveAreaBg)
+            }
+            dialogView.addView(ivBg)
+        }
+
+        val ivIcon = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(150, 150).apply { bottomMargin = 16 }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            background = GradientDrawable().apply {
+                shape = if (isWii) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                if (isWii) cornerRadius = 24f
+                setColor(Color.parseColor("#1E3A8A"))
+                setStroke(4, Color.parseColor(if (isWii) "#38BDF8" else "#93C5FD"))
+            }
+            if (game.embeddedIcon != null) setImageBitmap(game.embeddedIcon)
+        }
+        dialogView.addView(ivIcon)
+
+        val tvTitle = TextView(this).apply {
+            text = game.cleanTitle
+            setTextColor(if (isWii) Color.parseColor("#0F172A") else Color.WHITE)
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+        }
+        dialogView.addView(tvTitle)
+
+        val statusLine = buildString {
+            append("ID: ${game.titleId}")
+            if (game.addonSummary.isNotEmpty()) append(" • ${game.addonSummary}")
+            if (!game.hasValidLicense) append(if (isRussian) "\n⚠ Внимание: отсутствует лицензия work.bin!" else "\n⚠ Missing work.bin license!")
+        }
+        val tvSub = TextView(this).apply {
+            text = statusLine
+            setTextColor(
+                if (!game.hasValidLicense) Color.parseColor("#EF4444")
+                else if (isWii) Color.parseColor("#475569") else Color.parseColor("#93C5FD")
+            )
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 28)
+        }
+        dialogView.addView(tvSub)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val dialog = AlertDialog.Builder(this).setView(dialogView).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val btnCancel = Button(this).apply {
+            text = if (isWii) (if (isRussian) "Меню Wii" else "Wii Menu") else (if (isRussian) "Закрыть" else "Close")
+            setTextColor(if (isWii) Color.parseColor("#0F172A") else Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (isWii) "#CBD5E1" else "#1E293B"))
+                cornerRadius = 50f
+            }
+            layoutParams = LinearLayout.LayoutParams(0, 110, 1f).apply { marginEnd = 14 }
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        val btnStart = Button(this).apply {
+            text = if (isWii) (if (isRussian) "Начать" else "Start") else (if (isRussian) "Запуск" else "Start")
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (isWii) "#0284C7" else "#2563EB"))
+                cornerRadius = 50f
+            }
+            layoutParams = LinearLayout.LayoutParams(0, 110, 1f).apply { marginStart = 14 }
+            setOnClickListener {
+                dialog.dismiss()
+                launchGameWithHypnosis(game, platformId, false)
+            }
+        }
+
+        btnRow.addView(btnCancel)
+        btnRow.addView(btnStart)
+        dialogView.addView(btnRow)
+        dialog.show()
+    }
+    
     private fun loadBestCover(game: ScannedGame, target: ImageView, hasKeys: Boolean) {
         if (game.embeddedIcon != null) { target.setImageBitmap(game.embeddedIcon); return }
         val parent = game.file.parentFile
@@ -600,7 +835,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
         thread {
             try {
-                val iconUrl = "https://githubusercontent.com{game.titleId}.jpg"
+                val iconUrl = "https://raw.githubusercontent.com/blawar/titledb/master/icons/${game.titleId}.jpg"
                 val bmp = BitmapFactory.decodeStream(URL(iconUrl).openStream())
                 if (bmp != null) {
                     FileOutputStream(cached).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
